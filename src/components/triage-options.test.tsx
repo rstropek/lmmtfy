@@ -50,6 +50,13 @@ describe("TriageOptions", () => {
     expect(screen.getByText(/can confirm your address/)).toBeTruthy();
   });
 
+  it("puts Read & Done first for notifications", () => {
+    render(<TriageOptions {...props} category="notification" />);
+    const labels = screen.getAllByRole("button").map((b) => b.textContent);
+    expect(labels.slice(0, 2)).toEqual(["✓ Read & Done", "🗑 Trash"]);
+    expect(screen.queryByText(/can confirm your address/)).toBeNull();
+  });
+
   it("only offers undo once kept as a regular email", () => {
     render(<TriageOptions {...props} kept />);
     expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();

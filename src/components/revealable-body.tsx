@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { TriageCategory } from "@/components/categorization-view";
 import { EmailFrame } from "@/components/email-frame";
 import { HiddenBody } from "@/components/hidden-body";
 
@@ -10,7 +11,7 @@ export function RevealableBody({
   category,
 }: {
   srcDoc: string;
-  category: "spam" | "marketing";
+  category: TriageCategory;
 }) {
   const [shown, setShown] = useState(false);
   if (shown) return <EmailFrame srcDoc={srcDoc} />;

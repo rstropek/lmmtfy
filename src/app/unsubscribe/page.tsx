@@ -29,8 +29,8 @@ async function UnsubscribeContent() {
   if (entries.length === 0) {
     return (
       <p className="text-muted">
-        No senders yet. Add them from spam/marketing emails with “Add sender to
-        unsubscribe list”.
+        No senders yet. Add them from spam, marketing or notification emails
+        with “Add sender to unsubscribe list”.
       </p>
     );
   }

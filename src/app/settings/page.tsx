@@ -39,7 +39,6 @@ async function SettingsForm({
     }
     throw e;
   }
-  folders.sort((a, b) => a.displayName.localeCompare(b.displayName));
   const current = getSetting(db(), user.id, "doneFolderId") ?? "";
 
   return (
@@ -60,7 +59,7 @@ async function SettingsForm({
           <option value="">(not set)</option>
           {folders.map((f) => (
             <option key={f.id} value={f.id}>
-              {f.displayName}
+              {f.path.join(" › ")}
             </option>
           ))}
         </select>

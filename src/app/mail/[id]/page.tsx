@@ -6,10 +6,14 @@ import { MessageView } from "@/components/message-view";
 import { TriagedMessage } from "@/components/triaged-message";
 import { SignInRequiredError } from "@/lib/auth/msal";
 import { getCurrentUser } from "@/lib/auth/session";
-import { precategorize } from "@/lib/categorization/categorize";
 import { GraphError } from "@/lib/graph/client";
-import { getInboxStats, getMessage, getNavigation } from "@/lib/graph/mail";
 import { messageHref } from "@/lib/mail/href";
+import {
+  cachedInboxStats,
+  cachedMessage,
+  cachedNavigation,
+  preloadMessages,
+} from "@/lib/mail/warm-cache";
 
 export default function MailPage({ params }: PageProps<"/mail/[id]">) {
   return (
@@ -39,14 +43,14 @@ async function MessageScreen({
   if (!user) redirect(`/?returnTo=${encodeURIComponent(self)}`);
 
   try {
-    const message = await getMessage(user.id, id);
+    const message = await cachedMessage(user.id, id);
     const [{ olderId, newerId, position, upcomingIds }, stats] =
       await Promise.all([
-        getNavigation(user.id, message),
-        getInboxStats(user.id).catch(() => null),
+        cachedNavigation(user.id, message),
+        cachedInboxStats(user.id).catch(() => null),
       ]);
     // Runs once the response (incl. this message's categorization) is done.
-    after(() => precategorize(user.id, upcomingIds));
+    after(() => preloadMessages(user.id, upcomingIds));
     return (
       <MessageView
         nav={{

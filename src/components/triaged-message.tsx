@@ -3,7 +3,8 @@ import {
   CATEGORIZATION_BOX,
   CategorizationPending,
   CategorizationView,
-  isBulk,
+  hidesBody,
+  needsTriage,
 } from "@/components/categorization-view";
 import { HiddenBody } from "@/components/hidden-body";
 import { MessageBody, MessageHeader } from "@/components/message-view";
@@ -21,6 +22,7 @@ import { isOnUnsubscribeList } from "@/lib/unsubscribe/store";
 /**
  * Categorization banner + header + body. The body waits for the categorization
  * so spam/marketing content is never shown, not even briefly.
+ * Notifications get the same triage options but show their body.
  */
 export function TriagedMessage({
   userId,
@@ -88,14 +90,14 @@ async function Categorized({
 
   const database = db();
   const sender = message.from?.emailAddress.address;
-  const bulk = isBulk(result);
+  const pending = needsTriage(result);
   return (
     <>
       <CategorizationView result={result}>
         <TriageOptions
           messageId={message.id}
           category={result.category}
-          kept={!bulk}
+          kept={!pending}
           hasSender={Boolean(sender)}
           onUnsubscribeList={
             sender ? isOnUnsubscribeList(database, userId, sender) : false
@@ -106,7 +108,7 @@ async function Categorized({
         />
       </CategorizationView>
       <MessageHeader message={message} />
-      {bulk ? (
+      {pending && hidesBody(result.category) ? (
         <RevealableBody
           key={message.id}
           srcDoc={buildEmailDocument(message.body)}

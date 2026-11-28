@@ -31,7 +31,7 @@ export const migrations: readonly string[] = [
   CREATE TABLE message_categorizations (
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     message_id TEXT NOT NULL,         -- Graph message id (changes when moved)
-    category TEXT NOT NULL,           -- spam | marketing | regular
+    category TEXT NOT NULL,           -- spam | marketing | notification | regular
     confidence REAL NOT NULL,
     reason TEXT NOT NULL,
     unsubscribe TEXT,
@@ -58,6 +58,10 @@ export const migrations: readonly string[] = [
     added_at INTEGER NOT NULL,
     PRIMARY KEY (user_id, sender_address)
   );
+  `,
+  `
+  -- New category "notification": re-ask the model for messages cached as regular.
+  DELETE FROM message_categorizations WHERE category = 'regular';
   `,
 ];
 

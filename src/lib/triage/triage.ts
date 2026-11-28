@@ -12,6 +12,7 @@ import {
   moveMessage,
 } from "@/lib/graph/mail";
 import { messageHref } from "@/lib/mail/href";
+import { forgetMailbox } from "@/lib/mail/warm-cache";
 import { getSetting } from "@/lib/settings";
 import { addToUnsubscribeList } from "@/lib/unsubscribe/store";
 
@@ -26,7 +27,7 @@ export class DoneFolderMissingError extends Error {
 }
 
 /**
- * Deterministic handling of a spam/marketing decision (no AI involved).
+ * Deterministic handling of a spam/marketing/notification decision (no AI involved).
  * Returns where to go next: the next message to process for trash/done,
  * the same message for keep/unkeep.
  */
@@ -64,6 +65,7 @@ export async function triage(
     await moveMessage(userId, messageId, doneFolderId);
   }
   deleteCategorization(database, userId, messageId);
+  forgetMailbox(userId, messageId);
 
   // Keyset navigation still works now that the message is gone from the inbox.
   const { olderId, newerId } = await getNavigation(userId, summary);

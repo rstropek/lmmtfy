@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { type TriageState, triageAction } from "@/app/mail/[id]/actions";
+import type { TriageCategory } from "@/components/categorization-view";
 import { messageHref } from "@/lib/mail/href";
 
 export type TriageOptionsProps = {
   messageId: string;
-  category: "spam" | "marketing";
+  category: TriageCategory;
   /** The user already chose "process as regular email". */
   kept: boolean;
   hasSender: boolean;
@@ -27,7 +28,7 @@ const PENDING_LABEL: Record<string, string> = {
   unkeep: "Hiding the email…",
 };
 
-/** Spam/marketing decisions; the server action does the Graph calls. */
+/** Spam/marketing/notification decisions; the server action does the Graph calls. */
 export function TriageOptions({
   messageId,
   category,
@@ -53,6 +54,18 @@ export function TriageOptions({
     >
       {label}
     </button>
+  );
+
+  const trash = button("trash", "🗑 Trash", PRIMARY);
+  const done = doneFolderConfigured ? (
+    button("done", "✓ Read & Done", PRIMARY)
+  ) : (
+    <Link
+      href={`/settings?returnTo=${encodeURIComponent(messageHref(messageId))}`}
+      className={SECONDARY}
+    >
+      Set up Done folder
+    </Link>
   );
 
   return (
@@ -94,16 +107,17 @@ export function TriageOptions({
             </label>
           ) : null}
           <div className="flex flex-wrap gap-2">
-            {button("trash", "🗑 Trash", PRIMARY)}
-            {doneFolderConfigured ? (
-              button("done", "✓ Read & Done", PRIMARY)
+            {/* A notification is usually filed away, spam/marketing thrown away. */}
+            {category === "notification" ? (
+              <>
+                {done}
+                {trash}
+              </>
             ) : (
-              <Link
-                href={`/settings?returnTo=${encodeURIComponent(messageHref(messageId))}`}
-                className={SECONDARY}
-              >
-                Set up Done folder
-              </Link>
+              <>
+                {trash}
+                {done}
+              </>
             )}
             {button("keep", "Process as regular", SECONDARY)}
           </div>

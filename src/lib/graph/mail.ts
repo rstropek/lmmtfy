@@ -83,14 +83,46 @@ export async function moveMessage(
   return moved.id;
 }
 
-export type MailFolder = { id: string; displayName: string };
+export type MailFolder = {
+  id: string;
+  displayName: string;
+  /** Display names from the top-level folder down, e.g. ["Inbox", "Erledigt"]. */
+  path: string[];
+};
 
+type GraphMailFolder = {
+  id: string;
+  displayName: string;
+  childFolderCount?: number;
+};
+
+/**
+ * All mail folders including nested ones (e.g. a "Done" folder below the
+ * inbox), depth-first with siblings sorted by name.
+ */
 export async function listMailFolders(userId: string): Promise<MailFolder[]> {
-  const result = await graphGet<Collection<MailFolder>>(
-    userId,
-    mailFoldersQuery(),
-  );
-  return result.value;
+  const walk = async (parent: MailFolder | null): Promise<MailFolder[]> => {
+    const { value } = await graphGet<Collection<GraphMailFolder>>(
+      userId,
+      mailFoldersQuery(parent?.id),
+    );
+    value.sort((a, b) => a.displayName.localeCompare(b.displayName));
+    const levels = await Promise.all(
+      value.map(async (f) => {
+        const folder: MailFolder = {
+          id: f.id,
+          displayName: f.displayName,
+          path: [...(parent?.path ?? []), f.displayName],
+        };
+        return [
+          folder,
+          ...((f.childFolderCount ?? 0) > 0 ? await walk(folder) : []),
+        ];
+      }),
+    );
+    return levels.flat();
+  };
+  return walk(null);
 }
 
 export type InternetHeader = { name: string; value: string };

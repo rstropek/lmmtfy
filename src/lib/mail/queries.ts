@@ -163,10 +163,13 @@ export function messageSummaryQuery(id: string): GraphQuery {
 }
 
 /** Top-level mail folders (Done folder picker). */
-export function mailFoldersQuery(): GraphQuery {
+/** Top-level mail folders, or the child folders of `parentId`. */
+export function mailFoldersQuery(parentId?: string): GraphQuery {
   return {
-    path: "/me/mailFolders",
-    select: ["id", "displayName"],
+    path: parentId
+      ? `/me/mailFolders/${encodeURIComponent(parentId)}/childFolders`
+      : "/me/mailFolders",
+    select: ["id", "displayName", "childFolderCount"],
     top: 250,
   };
 }

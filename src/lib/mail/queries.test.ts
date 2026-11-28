@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  mailFoldersQuery,
   messageQuery,
   neighborQuery,
   newerCountQuery,
@@ -8,6 +9,16 @@ import {
   pickNeighbors,
   sameSecondNewerCount,
 } from "./queries";
+
+describe("mailFoldersQuery", () => {
+  it("lists top-level folders or the children of a folder", () => {
+    expect(mailFoldersQuery().path).toBe("/me/mailFolders");
+    expect(mailFoldersQuery("a/b=").path).toBe(
+      "/me/mailFolders/a%2Fb%3D/childFolders",
+    );
+    expect(mailFoldersQuery().select).toContain("childFolderCount");
+  });
+});
 
 describe("mail queries", () => {
   it("fetches the newest inbox message id", () => {

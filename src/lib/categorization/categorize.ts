@@ -1,6 +1,6 @@
 import "server-only";
 import { zodTextFormat } from "openai/helpers/zod";
-import { AiNotConfiguredError, aiClient } from "@/lib/ai/client";
+import { aiClient } from "@/lib/ai/client";
 import {
   buildCategorizationPrompt,
   CATEGORIZATION_SYSTEM_PROMPT,
@@ -14,7 +14,7 @@ import {
 } from "@/lib/categorization/store";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
-import { getMessage, getMessageHeaders, type Message } from "@/lib/graph/mail";
+import { getMessageHeaders, type Message } from "@/lib/graph/mail";
 
 const globalForInflight = globalThis as unknown as {
   emailButlerCategorizing?: Map<string, Promise<Categorization>>;
@@ -31,46 +31,13 @@ export async function getCategorization(
   const cached = readCategorization(db(), userId, message.id);
   if (cached) return cached;
 
-  const key = inflightKey(userId, message.id);
+  const key = `${userId}\n${message.id}`;
   let pending = inflight.get(key);
   if (!pending) {
     pending = categorize(userId, message).finally(() => inflight.delete(key));
     inflight.set(key, pending);
   }
   return pending;
-}
-
-function inflightKey(userId: string, messageId: string): string {
-  return `${userId}\n${messageId}`;
-}
-
-/**
- * Categorizes upcoming messages that are neither cached nor in flight, so that
- * navigating to them is instant. Meant for `after()`; never throws.
- */
-export async function precategorize(
-  userId: string,
-  messageIds: readonly string[],
-): Promise<void> {
-  const database = db();
-  const todo = messageIds.filter(
-    (id) =>
-      !inflight.has(inflightKey(userId, id)) &&
-      !readCategorization(database, userId, id),
-  );
-  const results = await Promise.allSettled(
-    todo.map(async (id) =>
-      getCategorization(userId, await getMessage(userId, id)),
-    ),
-  );
-  for (const r of results) {
-    if (
-      r.status === "rejected" &&
-      !(r.reason instanceof AiNotConfiguredError)
-    ) {
-      console.warn("Background categorization failed", r.reason);
-    }
-  }
 }
 
 async function categorize(
