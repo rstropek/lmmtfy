@@ -1,17 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { type MouseEvent, useActionState, useState } from "react";
 import { type TriageState, triageAction } from "@/app/mail/[id]/actions";
 import type { Category } from "@/lib/categorization/prompt";
-import { messageHref } from "@/lib/mail/href";
+import { messageHref, senderHref } from "@/lib/mail/href";
 
 export type TriageOptionsProps = {
   messageId: string;
   category: Category;
   /** Spam/marketing/notification the user chose to process as a regular email. */
   kept: boolean;
-  hasSender: boolean;
+  /** Sender address, if the email has one (unsubscribe list, sender review). */
+  senderAddress: string | null;
   onUnsubscribeList: boolean;
   doneFolderConfigured: boolean;
 };
@@ -39,7 +40,7 @@ export function TriageOptions({
   messageId,
   category,
   kept,
-  hasSender,
+  senderAddress,
   onUnsubscribeList,
   doneFolderConfigured,
 }: TriageOptionsProps) {
@@ -49,13 +50,21 @@ export function TriageOptions({
   );
   const [clicked, setClicked] = useState<string | null>(null);
 
-  const button = (action: string, label: string, className: string) => (
+  const button = (
+    action: string,
+    label: string,
+    className: string,
+    onClick?: (e: MouseEvent<HTMLButtonElement>) => void,
+  ) => (
     <button
       type="submit"
       name="action"
       value={action}
       disabled={pending}
-      onClick={() => setClicked(action)}
+      onClick={(e) => {
+        setClicked(action);
+        onClick?.(e);
+      }}
       className={className}
     >
       {label}
@@ -63,7 +72,24 @@ export function TriageOptions({
   );
 
   const trashFirst = !kept && (category === "spam" || category === "marketing");
-  const trash = button("trash", "🗑 Trash", PRIMARY);
+  // Trashing marketing from a sender on (or going onto) the unsubscribe list:
+  // offer to review the sender's other recent emails in a new tab. Opened
+  // right in the click handler, or the popup blocker steps in.
+  const offerSenderReview = (e: MouseEvent<HTMLButtonElement>) => {
+    if (category !== "marketing" || !senderAddress) return;
+    const box = e.currentTarget.form?.elements.namedItem("unsubscribe");
+    const listed =
+      onUnsubscribeList || (box instanceof HTMLInputElement && box.checked);
+    if (
+      listed &&
+      window.confirm(
+        `Also review all emails from ${senderAddress} of the last 6 months? They open in a new tab.`,
+      )
+    ) {
+      window.open(senderHref(senderAddress), "_blank", "noopener");
+    }
+  };
+  const trash = button("trash", "🗑 Trash", PRIMARY, offerSenderReview);
   const done = doneFolderConfigured ? (
     button("done", "✓ Read & Done", PRIMARY)
   ) : (
@@ -105,7 +131,7 @@ export function TriageOptions({
           </Link>
           .
         </p>
-      ) : category !== "regular" && hasSender ? (
+      ) : category !== "regular" && senderAddress ? (
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"

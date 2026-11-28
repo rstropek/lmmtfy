@@ -14,6 +14,7 @@ import {
   pickNeighbor,
   pickNeighbors,
   sameSecondNewerCount,
+  senderMessagesQuery,
 } from "@/lib/mail/queries";
 
 export type EmailAddress = { name: string; address: string };
@@ -185,4 +186,22 @@ export async function getInboxStats(
   userId: string,
 ): Promise<{ totalItemCount: number; unreadItemCount: number }> {
   return graphGet(userId, inboxStatsQuery());
+}
+
+export type SenderMessage = Pick<
+  Message,
+  "id" | "subject" | "receivedDateTime" | "isRead"
+>;
+
+/** Inbox messages from `address` since `since`, newest first (capped). */
+export async function listSenderMessages(
+  userId: string,
+  address: string,
+  since: Date,
+): Promise<SenderMessage[]> {
+  const result = await graphGet<Collection<SenderMessage>>(
+    userId,
+    senderMessagesQuery(address, since),
+  );
+  return result.value;
 }

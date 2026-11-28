@@ -137,7 +137,7 @@ async function TriageBarContent({
       messageId={message.id}
       category={category}
       kept={result !== null && category !== "regular" && !needsTriage(result)}
-      hasSender={Boolean(sender)}
+      senderAddress={sender ?? null}
       onUnsubscribeList={
         category !== "regular" && sender
           ? isOnUnsubscribeList(database, userId, sender)

@@ -173,3 +173,23 @@ export function mailFoldersQuery(parentId?: string): GraphQuery {
     top: 250,
   };
 }
+
+/** OData string literal (single quotes doubled). */
+export function odataString(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`;
+}
+
+/** Most emails a sender review lists (newest first). */
+export const SENDER_REVIEW_LIMIT = 100;
+
+/** Inbox messages from `address` received since `since`, newest first. */
+export function senderMessagesQuery(address: string, since: Date): GraphQuery {
+  return {
+    path: `${INBOX}/messages`,
+    // Graph requires $orderby properties to appear first in $filter.
+    filter: `receivedDateTime ge ${isoSecond(secondStart(since.toISOString()))} and from/emailAddress/address eq ${odataString(address)}`,
+    orderby: "receivedDateTime desc",
+    select: ["id", "subject", "receivedDateTime", "isRead"],
+    top: SENDER_REVIEW_LIMIT,
+  };
+}

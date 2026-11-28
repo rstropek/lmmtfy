@@ -8,6 +8,7 @@ import {
   pickNeighbor,
   pickNeighbors,
   sameSecondNewerCount,
+  senderMessagesQuery,
 } from "./queries";
 
 describe("mailFoldersQuery", () => {
@@ -108,5 +109,19 @@ describe("pickNeighbor", () => {
       "c",
       "x",
     ]);
+  });
+});
+
+describe("senderMessagesQuery", () => {
+  it("filters the inbox by date first, then sender, newest first", () => {
+    const q = senderMessagesQuery(
+      "o'brien@shop.example",
+      new Date("2026-05-28T10:00:00.123Z"),
+    );
+    expect(q.path).toBe("/me/mailFolders/inbox/messages");
+    expect(q.filter).toBe(
+      "receivedDateTime ge 2026-05-28T10:00:00Z and from/emailAddress/address eq 'o''brien@shop.example'",
+    );
+    expect(q.orderby).toBe("receivedDateTime desc");
   });
 });

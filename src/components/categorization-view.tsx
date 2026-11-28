@@ -75,6 +75,18 @@ export function CategorizationView({ result }: { result: Categorization }) {
   );
 }
 
+/** Compact category label for lists. */
+export function CategoryBadge({ category }: { category: Category }) {
+  const style = STYLES[category];
+  return (
+    <span
+      className={`inline-block shrink-0 rounded border px-1.5 py-0.5 text-xs font-medium ${style.box}`}
+    >
+      <span aria-hidden="true">{style.icon}</span> {style.label}
+    </span>
+  );
+}
+
 export function CategorizationPending() {
   return (
     <div

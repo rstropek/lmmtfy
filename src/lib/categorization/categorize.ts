@@ -14,7 +14,7 @@ import {
 } from "@/lib/categorization/store";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
-import { getMessageHeaders, type Message } from "@/lib/graph/mail";
+import { getMessage, getMessageHeaders, type Message } from "@/lib/graph/mail";
 
 const globalForInflight = globalThis as unknown as {
   emailButlerCategorizing?: Map<string, Promise<Categorization>>;
@@ -38,6 +38,16 @@ export async function getCategorization(
     inflight.set(key, pending);
   }
   return pending;
+}
+
+/** Like `getCategorization`, but fetches the message only on a cache miss. */
+export async function getCategorizationById(
+  userId: string,
+  messageId: string,
+): Promise<Categorization> {
+  const cached = readCategorization(db(), userId, messageId);
+  if (cached) return cached;
+  return getCategorization(userId, await getMessage(userId, messageId));
 }
 
 async function categorize(

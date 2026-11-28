@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { TriageOptions, type TriageOptionsProps } from "./triage-options";
 
 vi.mock("@/app/mail/[id]/actions", () => ({
@@ -11,7 +11,7 @@ const props: TriageOptionsProps = {
   messageId: "m1",
   category: "marketing",
   kept: false,
-  hasSender: true,
+  senderAddress: "news@shop.example",
   onUnsubscribeList: false,
   doneFolderConfigured: true,
 };
@@ -95,5 +95,45 @@ describe("TriageOptions", () => {
     const labels = screen.getAllByRole("button").map((b) => b.textContent);
     expect(labels).toEqual(["✓ Read & Done", "🗑 Trash"]);
     expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  describe("sender review offer on Trash", () => {
+    afterEach(() => vi.restoreAllMocks());
+    const spy = (answer: boolean) => ({
+      confirm: vi.spyOn(window, "confirm").mockReturnValue(answer),
+      open: vi.spyOn(window, "open").mockReturnValue(null),
+    });
+    // jsdom does not implement form submission; we only care about the click handler.
+    const clickTrash = () =>
+      fireEvent.click(screen.getByRole("button", { name: "🗑 Trash" }));
+
+    it("asks when the unsubscribe box is ticked and opens the review", () => {
+      const { confirm, open } = spy(true);
+      render(<TriageOptions {...props} />);
+      fireEvent.click(screen.getByRole("checkbox"));
+      clickTrash();
+      expect(confirm).toHaveBeenCalledOnce();
+      expect(open).toHaveBeenCalledWith(
+        "/sender/news%40shop.example",
+        "_blank",
+        "noopener",
+      );
+    });
+
+    it("asks when the sender is already on the list", () => {
+      const { confirm } = spy(false);
+      render(<TriageOptions {...props} onUnsubscribeList />);
+      clickTrash();
+      expect(confirm).toHaveBeenCalledOnce();
+    });
+
+    it("does not ask without the list, or for other categories", () => {
+      const { confirm } = spy(true);
+      render(<TriageOptions {...props} />);
+      clickTrash();
+      render(<TriageOptions {...props} category="spam" onUnsubscribeList />);
+      fireEvent.click(screen.getAllByRole("button", { name: "🗑 Trash" })[1]);
+      expect(confirm).not.toHaveBeenCalled();
+    });
   });
 });
