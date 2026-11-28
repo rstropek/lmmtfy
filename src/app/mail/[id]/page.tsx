@@ -1,0 +1,80 @@
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { AppHeader } from "@/components/app-header";
+import { MessageView } from "@/components/message-view";
+import { SignInRequiredError } from "@/lib/auth/msal";
+import { getCurrentUser } from "@/lib/auth/session";
+import { GraphError } from "@/lib/graph/client";
+import { getInboxStats, getMessage, getNavigation } from "@/lib/graph/mail";
+import { messageHref } from "@/lib/mail/href";
+
+export default function MailPage({ params }: PageProps<"/mail/[id]">) {
+  return (
+    <>
+      <AppHeader />
+      <main className="flex flex-1 flex-col">
+        <Suspense fallback={<MessageSkeleton />}>
+          <MessageScreen params={params} />
+        </Suspense>
+      </main>
+    </>
+  );
+}
+
+function signInUrl(returnTo: string) {
+  return `/api/auth/signin?returnTo=${encodeURIComponent(returnTo)}`;
+}
+
+async function MessageScreen({
+  params,
+}: Pick<PageProps<"/mail/[id]">, "params">) {
+  const { id: rawId } = await params;
+  const id = decodeURIComponent(rawId);
+  const self = messageHref(id);
+
+  const user = await getCurrentUser();
+  if (!user) redirect(`/?returnTo=${encodeURIComponent(self)}`);
+
+  try {
+    const message = await getMessage(user.id, id);
+    const [{ olderId, newerId, position }, stats] = await Promise.all([
+      getNavigation(user.id, message),
+      getInboxStats(user.id).catch(() => null),
+    ]);
+    return (
+      <MessageView
+        message={message}
+        nav={{
+          olderHref: olderId ? messageHref(olderId) : null,
+          newerHref: newerId ? messageHref(newerId) : null,
+          position,
+          total: stats?.totalItemCount ?? null,
+        }}
+      />
+    );
+  } catch (e) {
+    if (e instanceof SignInRequiredError) redirect(signInUrl(self));
+    if (e instanceof GraphError && e.status === 404) {
+      return (
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+          <p className="font-semibold">This message no longer exists.</p>
+          <a href="/" className="text-accent underline">
+            Go to newest message
+          </a>
+        </div>
+      );
+    }
+    throw e;
+  }
+}
+
+function MessageSkeleton() {
+  return (
+    <div className="animate-pulse space-y-3 p-4" aria-busy="true">
+      <span className="sr-only">Loading message…</span>
+      <div className="h-5 w-3/4 rounded bg-border" />
+      <div className="h-4 w-1/2 rounded bg-border" />
+      <div className="h-64 rounded bg-border" />
+    </div>
+  );
+}

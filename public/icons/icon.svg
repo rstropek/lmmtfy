@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img">
+  <title>Email Butler</title>
+  <rect width="512" height="512" rx="112" fill="#2f5d50"/>
+  <path d="M120 176h272a16 16 0 0 1 16 16v152a16 16 0 0 1-16 16H120a16 16 0 0 1-16-16V192a16 16 0 0 1 16-16z" fill="none" stroke="#f5f3ee" stroke-width="28" stroke-linejoin="round"/>
+  <path d="M112 196l144 100 144-100" fill="none" stroke="#f5f3ee" stroke-width="28" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M176 132h160" stroke="#c9a86a" stroke-width="28" stroke-linecap="round"/>
+</svg>
