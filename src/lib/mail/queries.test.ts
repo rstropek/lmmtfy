@@ -5,39 +5,41 @@ import {
   newerCountQuery,
   newestMessageQuery,
   pickNeighbor,
+  pickNeighbors,
   sameSecondNewerCount,
 } from "./queries";
 
-const decode = (q: string) => decodeURIComponent(q);
-
 describe("mail queries", () => {
   it("fetches the newest inbox message id", () => {
-    expect(decode(newestMessageQuery())).toBe(
-      "/me/mailFolders/inbox/messages?$select=id&$orderby=receivedDateTime desc&$top=1",
-    );
+    expect(newestMessageQuery()).toEqual({
+      path: "/me/mailFolders/inbox/messages",
+      select: ["id"],
+      orderby: "receivedDateTime desc",
+      top: 1,
+    });
   });
 
   it("queries older candidates up to the end of the current second", () => {
-    const q = decode(neighborQuery("older", "2026-11-23T09:00:00Z"));
-    expect(q).toContain("$filter=receivedDateTime lt 2026-11-23T09:00:01Z");
-    expect(q).toContain("$orderby=receivedDateTime desc");
-    expect(q).toContain("$select=id,receivedDateTime");
+    const q = neighborQuery("older", "2026-11-23T09:00:00Z");
+    expect(q.filter).toBe("receivedDateTime lt 2026-11-23T09:00:01Z");
+    expect(q.orderby).toBe("receivedDateTime desc");
+    expect(q.select).toEqual(["id", "receivedDateTime"]);
   });
 
   it("queries newer candidates from the start of the current second", () => {
-    const q = decode(neighborQuery("newer", "2026-11-23T09:00:00.700Z"));
-    expect(q).toContain("$filter=receivedDateTime ge 2026-11-23T09:00:00Z");
-    expect(q).toContain("$orderby=receivedDateTime asc");
+    const q = neighborQuery("newer", "2026-11-23T09:00:00.700Z");
+    expect(q.filter).toBe("receivedDateTime ge 2026-11-23T09:00:00Z");
+    expect(q.orderby).toBe("receivedDateTime asc");
   });
 
   it("counts messages from later seconds for the position", () => {
-    const q = decode(newerCountQuery("2026-11-23T09:00:00Z"));
-    expect(q).toContain("$count=true");
-    expect(q).toContain("receivedDateTime ge 2026-11-23T09:00:01Z");
+    const q = newerCountQuery("2026-11-23T09:00:00Z");
+    expect(q.count).toBe(true);
+    expect(q.filter).toBe("receivedDateTime ge 2026-11-23T09:00:01Z");
   });
 
   it("encodes message ids in the path", () => {
-    expect(messageQuery("AA/b+c=")).toMatch(/^\/me\/messages\/AA%2Fb%2Bc%3D\?/);
+    expect(messageQuery("AA/b+c=").path).toBe("/me/messages/AA%2Fb%2Bc%3D");
   });
 });
 
@@ -78,5 +80,22 @@ describe("pickNeighbor", () => {
     const group = ["a", "m", "z"].map((id) => ({ id, receivedDateTime: t }));
     expect(sameSecondNewerCount(current, group)).toBe(1);
     expect(sameSecondNewerCount(group[2], group)).toBe(0);
+  });
+
+  it("lists the next few messages in order across seconds", () => {
+    const older = [
+      { id: "x", receivedDateTime: "2026-11-23T08:59:50Z" },
+      { id: "a", receivedDateTime: t },
+      current,
+      { id: "d", receivedDateTime: "2026-11-23T08:59:59Z" },
+      { id: "c", receivedDateTime: "2026-11-23T08:59:58Z" },
+    ];
+    expect(pickNeighbors("older", current, older, 3)).toEqual(["a", "d", "c"]);
+    expect(pickNeighbors("older", current, older, 10)).toEqual([
+      "a",
+      "d",
+      "c",
+      "x",
+    ]);
   });
 });

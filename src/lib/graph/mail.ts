@@ -1,13 +1,18 @@
 import "server-only";
-import { graphGet } from "@/lib/graph/client";
+import { graphGet, request, withGraph } from "@/lib/graph/client";
 import {
   inboxStatsQuery,
   type MessageKey,
+  mailFoldersQuery,
+  messageHeadersQuery,
+  messagePath,
   messageQuery,
+  messageSummaryQuery,
   neighborQuery,
   newerCountQuery,
   newestMessageQuery,
   pickNeighbor,
+  pickNeighbors,
   sameSecondNewerCount,
 } from "@/lib/mail/queries";
 
@@ -45,8 +50,69 @@ export async function getMessage(userId: string, id: string): Promise<Message> {
   return graphGet<Message>(userId, messageQuery(id));
 }
 
+export type MessageSummary = Pick<
+  Message,
+  "id" | "subject" | "from" | "receivedDateTime"
+>;
+
+export async function getMessageSummary(
+  userId: string,
+  id: string,
+): Promise<MessageSummary> {
+  return graphGet<MessageSummary>(userId, messageSummaryQuery(id));
+}
+
+export async function markAsRead(userId: string, id: string): Promise<void> {
+  await withGraph(userId, (client) =>
+    client.api(messagePath(id)).patch({ isRead: true }),
+  );
+}
+
+/**
+ * Moves a message; `destinationId` is a folder id or a well-known name such as
+ * "deleteditems". Returns the new message id (ids change on move).
+ */
+export async function moveMessage(
+  userId: string,
+  id: string,
+  destinationId: string,
+): Promise<string> {
+  const moved: { id: string } = await withGraph(userId, (client) =>
+    client.api(`${messagePath(id)}/move`).post({ destinationId }),
+  );
+  return moved.id;
+}
+
+export type MailFolder = { id: string; displayName: string };
+
+export async function listMailFolders(userId: string): Promise<MailFolder[]> {
+  const result = await graphGet<Collection<MailFolder>>(
+    userId,
+    mailFoldersQuery(),
+  );
+  return result.value;
+}
+
+export type InternetHeader = { name: string; value: string };
+
+export async function getMessageHeaders(
+  userId: string,
+  id: string,
+): Promise<InternetHeader[]> {
+  const result = await graphGet<{ internetMessageHeaders?: InternetHeader[] }>(
+    userId,
+    messageHeadersQuery(id),
+  );
+  return result.internetMessageHeaders ?? [];
+}
+
+/** How many upcoming (older) messages get categorized in the background. */
+export const UPCOMING_COUNT = 3;
+
 export type Navigation = {
   olderId: string | null;
+  /** The next few messages to process (olderId first), for background work. */
+  upcomingIds: string[];
   newerId: string | null;
   /** Zero-based position in the inbox (newest = 0), or null if unknown. */
   position: number | null;
@@ -64,16 +130,17 @@ export async function getNavigation(
   const [older, newer, newerCount] = await Promise.all([
     candidates("older"),
     candidates("newer"),
-    graphGet<Collection<{ id: string }>>(
-      userId,
-      newerCountQuery(current.receivedDateTime),
-      { ConsistencyLevel: "eventual" },
+    withGraph<Collection<{ id: string }>>(userId, (client) =>
+      request(client, newerCountQuery(current.receivedDateTime))
+        .header("ConsistencyLevel", "eventual")
+        .get(),
     )
       .then((r) => r["@odata.count"] ?? null)
       .catch(() => null),
   ]);
   return {
     olderId: pickNeighbor("older", current, older),
+    upcomingIds: pickNeighbors("older", current, older, UPCOMING_COUNT),
     newerId: pickNeighbor("newer", current, newer),
     position:
       newerCount === null

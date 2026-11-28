@@ -25,6 +25,9 @@ describe("MessageNav", () => {
     expect(
       screen.getByRole("link", { name: "Newer" }).getAttribute("href"),
     ).toBe("/mail/n");
+    expect(
+      screen.getByRole("link", { name: "Latest" }).getAttribute("href"),
+    ).toBe("/");
   });
 
   it("disables navigation at the newest message", () => {
@@ -37,6 +40,7 @@ describe("MessageNav", () => {
       />,
     );
     expect(screen.queryByRole("link", { name: "Newer" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Latest" })).toBeNull();
   });
 
   it("navigates with arrow keys", () => {
@@ -50,7 +54,8 @@ describe("MessageNav", () => {
     );
     fireEvent.keyDown(window, { key: "ArrowRight" });
     fireEvent.keyDown(window, { key: "ArrowLeft" });
-    expect(push.mock.calls).toEqual([["/mail/o"], ["/mail/n"]]);
+    fireEvent.keyDown(window, { key: "Home" });
+    expect(push.mock.calls).toEqual([["/mail/o"], ["/mail/n"], ["/"]]);
   });
 
   it("navigates to the older message on swipe left", () => {

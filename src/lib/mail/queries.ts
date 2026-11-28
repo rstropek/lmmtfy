@@ -8,18 +8,27 @@ export const INBOX = "/me/mailFolders/inbox";
 
 export type Direction = "older" | "newer";
 
-function qs(params: Record<string, string>): string {
-  return Object.entries(params)
-    .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
-    .join("&");
+/** OData query, applied with the Graph client's fluent API (`src/lib/graph/client.ts`). */
+export type GraphQuery = {
+  path: string;
+  select?: readonly string[];
+  filter?: string;
+  orderby?: string;
+  top?: number;
+  count?: boolean;
+};
+
+export function messagePath(id: string): string {
+  return `/me/messages/${encodeURIComponent(id)}`;
 }
 
-export function newestMessageQuery(): string {
-  return `${INBOX}/messages?${qs({
-    $select: "id",
-    $orderby: "receivedDateTime desc",
-    $top: "1",
-  })}`;
+export function newestMessageQuery(): GraphQuery {
+  return {
+    path: `${INBOX}/messages`,
+    select: ["id"],
+    orderby: "receivedDateTime desc",
+    top: 1,
+  };
 }
 
 /**
@@ -45,18 +54,19 @@ function isoSecond(ms: number): string {
 export function neighborQuery(
   direction: Direction,
   receivedDateTime: string,
-): string {
+): GraphQuery {
   const start = secondStart(receivedDateTime);
   const older = direction === "older";
-  return `${INBOX}/messages?${qs({
+  return {
+    path: `${INBOX}/messages`,
     // Graph requires $orderby properties to appear first in $filter.
-    $filter: older
+    filter: older
       ? `receivedDateTime lt ${isoSecond(start + 1000)}`
       : `receivedDateTime ge ${isoSecond(start)}`,
-    $orderby: `receivedDateTime ${older ? "desc" : "asc"}`,
-    $select: "id,receivedDateTime",
-    $top: String(NEIGHBOR_WINDOW),
-  })}`;
+    orderby: `receivedDateTime ${older ? "desc" : "asc"}`,
+    select: ["id", "receivedDateTime"],
+    top: NEIGHBOR_WINDOW,
+  };
 }
 
 /** Negative if `a` comes before (is newer than) `b` in inbox order. */
@@ -72,23 +82,35 @@ export function pickNeighbor(
   current: MessageKey,
   candidates: readonly MessageKey[],
 ): string | null {
+  return pickNeighbors(direction, current, candidates, 1)[0] ?? null;
+}
+
+/** The `count` closest messages in `direction`, closest first. */
+export function pickNeighbors(
+  direction: Direction,
+  current: MessageKey,
+  candidates: readonly MessageKey[],
+  count: number,
+): string[] {
   const sign = direction === "older" ? 1 : -1;
-  let best: MessageKey | null = null;
-  for (const c of candidates) {
-    if (sign * compareNewestFirst(c, current) <= 0) continue;
-    if (!best || sign * compareNewestFirst(c, best) < 0) best = c;
-  }
-  return best?.id ?? null;
+  const ids = new Set<string>();
+  return candidates
+    .filter((c) => sign * compareNewestFirst(c, current) > 0)
+    .sort((a, b) => sign * compareNewestFirst(a, b))
+    .filter((c) => !ids.has(c.id) && ids.add(c.id))
+    .slice(0, count)
+    .map((c) => c.id);
 }
 
 /** Number of inbox messages received in a later second than `receivedDateTime`. */
-export function newerCountQuery(receivedDateTime: string): string {
-  return `${INBOX}/messages?${qs({
-    $filter: `receivedDateTime ge ${isoSecond(secondStart(receivedDateTime) + 1000)}`,
-    $count: "true",
-    $select: "id",
-    $top: "1",
-  })}`;
+export function newerCountQuery(receivedDateTime: string): GraphQuery {
+  return {
+    path: `${INBOX}/messages`,
+    filter: `receivedDateTime ge ${isoSecond(secondStart(receivedDateTime) + 1000)}`,
+    count: true,
+    select: ["id"],
+    top: 1,
+  };
 }
 
 /** Messages in the same second that sort before `current` (from newer-direction candidates). */
@@ -119,10 +141,32 @@ export const MESSAGE_FIELDS = [
   "conversationId",
 ] as const;
 
-export function messageQuery(id: string): string {
-  return `/me/messages/${encodeURIComponent(id)}?${qs({ $select: MESSAGE_FIELDS.join(",") })}`;
+export function messageQuery(id: string): GraphQuery {
+  return { path: messagePath(id), select: MESSAGE_FIELDS };
 }
 
-export function inboxStatsQuery(): string {
-  return `${INBOX}?${qs({ $select: "totalItemCount,unreadItemCount" })}`;
+export function inboxStatsQuery(): GraphQuery {
+  return { path: INBOX, select: ["totalItemCount", "unreadItemCount"] };
+}
+
+/** Internet headers are only returned when selected explicitly. */
+export function messageHeadersQuery(id: string): GraphQuery {
+  return { path: messagePath(id), select: ["internetMessageHeaders"] };
+}
+
+/** Just enough to triage a message: navigation key and sender. */
+export function messageSummaryQuery(id: string): GraphQuery {
+  return {
+    path: messagePath(id),
+    select: ["id", "subject", "from", "receivedDateTime"],
+  };
+}
+
+/** Top-level mail folders (Done folder picker). */
+export function mailFoldersQuery(): GraphQuery {
+  return {
+    path: "/me/mailFolders",
+    select: ["id", "displayName"],
+    top: 250,
+  };
 }

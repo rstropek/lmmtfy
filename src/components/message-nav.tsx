@@ -12,9 +12,11 @@ export type MessageNavProps = {
 };
 
 const SWIPE_MIN_PX = 60;
+/** The home page redirects to the newest inbox message. */
+const LATEST_HREF = "/";
 
 /**
- * Bottom navigation bar. Also supports ←/→ (and k/j) keys and horizontal swipes
+ * Bottom navigation bar. Also supports ←/→ (and k/j), Home (latest) and horizontal swipes
  * outside the email iframe (touches inside the sandboxed iframe don't bubble).
  * Swipe left = older (next message to process), swipe right = newer.
  */
@@ -39,6 +41,7 @@ export function MessageNav({
         return;
       if (e.key === "ArrowRight" || e.key === "j") go(olderHref);
       if (e.key === "ArrowLeft" || e.key === "k") go(newerHref);
+      if (e.key === "Home") go(newerHref ? LATEST_HREF : null);
     };
     const onTouchStart = (e: TouchEvent) => {
       const t = e.touches[0];
@@ -77,9 +80,19 @@ export function MessageNav({
       aria-label="Message navigation"
       className="sticky bottom-0 flex items-center justify-between gap-2 border-t border-border bg-background/95 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur"
     >
-      <NavButton href={newerHref} label="Newer" rel="prev">
-        ‹ Newer
-      </NavButton>
+      <div className="flex gap-2">
+        <NavButton
+          href={newerHref ? LATEST_HREF : null}
+          label="Latest"
+          rel="first"
+          className="px-3"
+        >
+          « Latest
+        </NavButton>
+        <NavButton href={newerHref} label="Newer" rel="prev">
+          ‹ Newer
+        </NavButton>
+      </div>
       <span className="text-xs text-muted tabular-nums" aria-live="polite">
         {label}
       </span>
@@ -94,15 +107,16 @@ function NavButton({
   href,
   label,
   rel,
+  className: extra = "min-w-24 px-4",
   children,
 }: {
   href: string | null;
   label: string;
   rel: string;
+  className?: string;
   children: React.ReactNode;
 }) {
-  const className =
-    "min-w-24 rounded-lg px-4 py-3 text-center text-sm font-medium";
+  const className = `${extra} rounded-lg py-3 text-center text-sm font-medium`;
   if (!href) {
     return (
       <span

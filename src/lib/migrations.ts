@@ -27,6 +27,38 @@ export const migrations: readonly string[] = [
     created_at INTEGER NOT NULL
   );
   `,
+  `
+  CREATE TABLE message_categorizations (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    message_id TEXT NOT NULL,         -- Graph message id (changes when moved)
+    category TEXT NOT NULL,           -- spam | marketing | regular
+    confidence REAL NOT NULL,
+    reason TEXT NOT NULL,
+    unsubscribe TEXT,
+    model TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, message_id)
+  );
+  `,
+  `
+  -- Set when the user chose "process as regular email" for spam/marketing.
+  ALTER TABLE message_categorizations ADD COLUMN kept_at INTEGER;
+  CREATE TABLE user_settings (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    value TEXT NOT NULL,
+    PRIMARY KEY (user_id, key)
+  );
+  CREATE TABLE unsubscribe_list (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    sender_address TEXT NOT NULL,     -- lower-cased
+    sender_name TEXT NOT NULL,
+    instructions TEXT,                -- from the small model; untrusted
+    subject TEXT,                     -- example subject
+    added_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, sender_address)
+  );
+  `,
 ];
 
 export function migrate(database: DatabaseSync): void {

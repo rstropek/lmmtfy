@@ -1,9 +1,12 @@
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { Suspense } from "react";
 import { AppHeader } from "@/components/app-header";
 import { MessageView } from "@/components/message-view";
+import { TriagedMessage } from "@/components/triaged-message";
 import { SignInRequiredError } from "@/lib/auth/msal";
 import { getCurrentUser } from "@/lib/auth/session";
+import { precategorize } from "@/lib/categorization/categorize";
 import { GraphError } from "@/lib/graph/client";
 import { getInboxStats, getMessage, getNavigation } from "@/lib/graph/mail";
 import { messageHref } from "@/lib/mail/href";
@@ -37,24 +40,28 @@ async function MessageScreen({
 
   try {
     const message = await getMessage(user.id, id);
-    const [{ olderId, newerId, position }, stats] = await Promise.all([
-      getNavigation(user.id, message),
-      getInboxStats(user.id).catch(() => null),
-    ]);
+    const [{ olderId, newerId, position, upcomingIds }, stats] =
+      await Promise.all([
+        getNavigation(user.id, message),
+        getInboxStats(user.id).catch(() => null),
+      ]);
+    // Runs once the response (incl. this message's categorization) is done.
+    after(() => precategorize(user.id, upcomingIds));
     return (
       <MessageView
-        message={message}
         nav={{
           olderHref: olderId ? messageHref(olderId) : null,
           newerHref: newerId ? messageHref(newerId) : null,
           position,
           total: stats?.totalItemCount ?? null,
         }}
-      />
+      >
+        <TriagedMessage userId={user.id} message={message} />
+      </MessageView>
     );
   } catch (e) {
     if (e instanceof SignInRequiredError) redirect(signInUrl(self));
-    if (e instanceof GraphError && e.status === 404) {
+    if (e instanceof GraphError && e.statusCode === 404) {
       return (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
           <p className="font-semibold">This message no longer exists.</p>

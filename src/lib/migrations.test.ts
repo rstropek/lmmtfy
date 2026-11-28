@@ -18,7 +18,14 @@ describe("migrate", () => {
       .all()
       .map((r) => (r as { name: string }).name);
     expect(tables).toEqual(
-      expect.arrayContaining(["auth_requests", "sessions", "users"]),
+      expect.arrayContaining([
+        "auth_requests",
+        "message_categorizations",
+        "sessions",
+        "unsubscribe_list",
+        "user_settings",
+        "users",
+      ]),
     );
   });
 });

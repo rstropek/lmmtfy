@@ -6,6 +6,10 @@ const envSchema = z.object({
   ENTRA_APP_ID: z.string().min(1),
   ENTRA_CLIENT_SECRET: z.string().min(1),
   ANTHROPIC_API_KEY: z.string().optional(),
+  /** e.g. https://<resource>.openai.azure.com/ — auth via DefaultAzureCredential. */
+  AZURE_OPENAI_ENDPOINT: z.url().optional(),
+  /** Azure OpenAI deployment used for cheap per-message tasks (categorization). */
+  AI_SMALL_MODEL: z.string().min(1).default("gpt-6-luna"),
   APP_BASE_URL: z.url().default("http://localhost:3000"),
   SQLITE_DIR: z.string().min(1).default("./data"),
 });

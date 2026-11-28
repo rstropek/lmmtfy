@@ -1,42 +1,57 @@
 import "server-only";
+import {
+  Client,
+  GraphError,
+  type GraphRequest,
+} from "@microsoft/microsoft-graph-client";
 import { acquireGraphToken, SignInRequiredError } from "@/lib/auth/msal";
+import type { GraphQuery } from "@/lib/mail/queries";
 
-const GRAPH_BASE = "https://graph.microsoft.com/v1.0";
+export { GraphError };
 
-export class GraphError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string,
-  ) {
-    super(message);
-    this.name = "GraphError";
+/**
+ * Official Graph client for one user. Its default middleware adds the token
+ * (per request, via our MSAL cache) and retries throttled (429/503) requests.
+ */
+function graphClient(userId: string): Client {
+  return Client.initWithMiddleware({
+    authProvider: { getAccessToken: () => acquireGraphToken(userId) },
+  });
+}
+
+/**
+ * Runs `fn` against the user's Graph client. The client wraps errors thrown by
+ * the auth provider into a GraphError (code = error name), so a required
+ * interactive sign-in is mapped back to SignInRequiredError here.
+ */
+export async function withGraph<T>(
+  userId: string,
+  fn: (client: Client) => Promise<T>,
+): Promise<T> {
+  try {
+    return await fn(graphClient(userId));
+  } catch (e) {
+    if (
+      e instanceof GraphError &&
+      (e.statusCode === 401 || e.code === "SignInRequiredError")
+    ) {
+      throw new SignInRequiredError(e.message);
+    }
+    throw e;
   }
 }
 
-/** Minimal typed fetch against Microsoft Graph with the user's delegated token. */
-export async function graphGet<T>(
-  userId: string,
-  pathAndQuery: string,
-  headers: Record<string, string> = {},
-): Promise<T> {
-  const token = await acquireGraphToken(userId);
-  const response = await fetch(`${GRAPH_BASE}${pathAndQuery}`, {
-    headers: { Authorization: `Bearer ${token}`, ...headers },
-    cache: "no-store",
-  });
-  if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as {
-      error?: { code?: string; message?: string };
-    } | null;
-    if (response.status === 401) {
-      throw new SignInRequiredError(body?.error?.message);
-    }
-    throw new GraphError(
-      response.status,
-      body?.error?.code ?? "unknown",
-      body?.error?.message ?? response.statusText,
-    );
-  }
-  return (await response.json()) as T;
+/** Applies a pure `GraphQuery` with the client's fluent API. */
+export function request(client: Client, query: GraphQuery): GraphRequest {
+  let r = client.api(query.path);
+  if (query.select) r = r.select([...query.select]);
+  if (query.filter) r = r.filter(query.filter);
+  if (query.orderby) r = r.orderby(query.orderby);
+  if (query.top !== undefined) r = r.top(query.top);
+  if (query.count) r = r.count(true);
+  return r;
+}
+
+export function graphGet<T>(userId: string, query: GraphQuery): Promise<T> {
+  return withGraph(userId, (client) => request(client, query).get());
 }
