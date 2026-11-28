@@ -18,18 +18,26 @@ function formatRecipients(list: { emailAddress: EmailAddress }[]): string {
     .join(", ");
 }
 
-/** Page frame: `children` is the (categorized) message, nav sticks to the bottom. */
+/**
+ * Page frame: `children` is the (categorized) message; `actions` (triage
+ * buttons) and the nav stick to the bottom so they stay where the thumb is.
+ */
 export function MessageView({
   nav,
+  actions,
   children,
 }: {
   nav: MessageNavProps;
+  actions?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <>
       <article className="flex flex-1 flex-col">{children}</article>
-      <MessageNav {...nav} />
+      <div className="sticky bottom-0 z-10 border-t border-border bg-background/95 backdrop-blur">
+        {actions}
+        <MessageNav {...nav} />
+      </div>
     </>
   );
 }

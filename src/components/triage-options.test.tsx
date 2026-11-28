@@ -50,16 +50,50 @@ describe("TriageOptions", () => {
     expect(screen.getByText(/can confirm your address/)).toBeTruthy();
   });
 
-  it("puts Read & Done first for notifications", () => {
-    render(<TriageOptions {...props} category="notification" />);
-    const labels = screen.getAllByRole("button").map((b) => b.textContent);
-    expect(labels.slice(0, 2)).toEqual(["✓ Read & Done", "🗑 Trash"]);
-    expect(screen.queryByText(/can confirm your address/)).toBeNull();
+  it("puts the likely action leftmost", () => {
+    const expected = {
+      spam: ["🗑 Trash", "✓ Read & Done", "Process as regular"],
+      marketing: ["🗑 Trash", "✓ Read & Done", "Process as regular"],
+      notification: ["✓ Read & Done", "🗑 Trash", "Process as regular"],
+      regular: ["✓ Read & Done", "🗑 Trash"],
+    } as const;
+    for (const [category, labels] of Object.entries(expected)) {
+      const { unmount } = render(
+        <TriageOptions
+          {...props}
+          category={category as keyof typeof expected}
+        />,
+      );
+      expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(
+        labels,
+      );
+      unmount();
+    }
   });
 
-  it("only offers undo once kept as a regular email", () => {
+  it("puts optional rows above the buttons so the buttons never move", () => {
+    const { container } = render(<TriageOptions {...props} />);
+    const form = container.querySelector("form");
+    expect(form?.lastElementChild?.querySelector("button")).toBeTruthy();
+  });
+
+  it("puts Undo where Process as regular was once kept", () => {
     render(<TriageOptions {...props} kept />);
-    expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "🗑 Trash" })).toBeNull();
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "✓ Read & Done",
+      "🗑 Trash",
+      "Undo",
+    ]);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Process as regular" }),
+    ).toBeNull();
+  });
+
+  it("offers only done and trash for regular emails", () => {
+    render(<TriageOptions {...props} category="regular" />);
+    const labels = screen.getAllByRole("button").map((b) => b.textContent);
+    expect(labels).toEqual(["✓ Read & Done", "🗑 Trash"]);
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 });

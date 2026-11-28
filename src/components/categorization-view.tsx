@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import type { Category } from "@/lib/categorization/prompt";
 import type { Categorization } from "@/lib/categorization/store";
 
@@ -33,7 +32,7 @@ const STYLES: Record<
 
 export const CATEGORIZATION_BOX = "border-b px-4 py-2 text-sm";
 
-/** Categories that get the triage options (trash, done, unsubscribe list). */
+/** Categories with the full triage options (unsubscribe list, process as regular). */
 export type TriageCategory = Exclude<Category, "regular">;
 
 /** Needs triage: not regular, and the user has not chosen "process as regular". */
@@ -45,18 +44,13 @@ export function needsTriage(result: Categorization): boolean {
  * Spam/marketing bodies stay hidden until "Show email"; notifications are shown
  * because reading them is the point before filing them away.
  */
-export function hidesBody(category: Category): boolean {
+export function hidesBody(
+  category: Category,
+): category is "spam" | "marketing" {
   return category === "spam" || category === "marketing";
 }
 
-export function CategorizationView({
-  result,
-  children,
-}: {
-  result: Categorization;
-  /** Options shown below the explanation (triage form). */
-  children?: ReactNode;
-}) {
+export function CategorizationView({ result }: { result: Categorization }) {
   const style = STYLES[result.category];
   return (
     <section
@@ -77,7 +71,6 @@ export function CategorizationView({
           Unsubscribe: {result.unsubscribe}
         </p>
       ) : null}
-      {children}
     </section>
   );
 }

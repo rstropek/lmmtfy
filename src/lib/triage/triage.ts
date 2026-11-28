@@ -27,7 +27,7 @@ export class DoneFolderMissingError extends Error {
 }
 
 /**
- * Deterministic handling of a spam/marketing/notification decision (no AI involved).
+ * Deterministic handling of a triage decision (no AI involved).
  * Returns where to go next: the next message to process for trash/done,
  * the same message for keep/unkeep.
  */

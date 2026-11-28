@@ -9,9 +9,13 @@ import {
 import { HiddenBody } from "@/components/hidden-body";
 import { MessageBody, MessageHeader } from "@/components/message-view";
 import { RevealableBody } from "@/components/revealable-body";
-import { TriageOptions } from "@/components/triage-options";
+import {
+  TriageOptions,
+  TriageOptionsPlaceholder,
+} from "@/components/triage-options";
 import { AiNotConfiguredError } from "@/lib/ai/client";
 import { getCategorization } from "@/lib/categorization/categorize";
+import type { Category } from "@/lib/categorization/prompt";
 import type { Categorization } from "@/lib/categorization/store";
 import { db } from "@/lib/db";
 import type { Message } from "@/lib/graph/mail";
@@ -22,7 +26,8 @@ import { isOnUnsubscribeList } from "@/lib/unsubscribe/store";
 /**
  * Categorization banner + header + body. The body waits for the categorization
  * so spam/marketing content is never shown, not even briefly.
- * Notifications get the same triage options but show their body.
+ * Notifications get the same triage options but show their body; regular
+ * emails get Trash and Read & Done only.
  */
 export function TriagedMessage({
   userId,
@@ -78,35 +83,10 @@ async function Categorized({
     );
   }
 
-  if (result.category === "regular") {
-    return (
-      <>
-        <CategorizationView result={result} />
-        <MessageHeader message={message} />
-        <MessageBody message={message} />
-      </>
-    );
-  }
-
-  const database = db();
-  const sender = message.from?.emailAddress.address;
   const pending = needsTriage(result);
   return (
     <>
-      <CategorizationView result={result}>
-        <TriageOptions
-          messageId={message.id}
-          category={result.category}
-          kept={!pending}
-          hasSender={Boolean(sender)}
-          onUnsubscribeList={
-            sender ? isOnUnsubscribeList(database, userId, sender) : false
-          }
-          doneFolderConfigured={
-            getSetting(database, userId, "doneFolderId") !== null
-          }
-        />
-      </CategorizationView>
+      <CategorizationView result={result} />
       <MessageHeader message={message} />
       {pending && hidesBody(result.category) ? (
         <RevealableBody
@@ -118,5 +98,54 @@ async function Categorized({
         <MessageBody message={message} />
       )}
     </>
+  );
+}
+
+/**
+ * Triage buttons for the bottom bar (`MessageView` `actions`). Shares the
+ * categorization promise with `TriagedMessage` (in-flight map / SQLite).
+ */
+export function TriageBar({
+  userId,
+  message,
+}: {
+  userId: string;
+  message: Message;
+}) {
+  return (
+    <Suspense fallback={<TriageOptionsPlaceholder />}>
+      <TriageBarContent key={message.id} userId={userId} message={message} />
+    </Suspense>
+  );
+}
+
+async function TriageBarContent({
+  userId,
+  message,
+}: {
+  userId: string;
+  message: Message;
+}) {
+  // A failed categorization is reported in the banner; still offer Done/Trash.
+  const result = await getCategorization(userId, message).catch(() => null);
+  const category: Category = result?.category ?? "regular";
+  const database = db();
+  const sender = message.from?.emailAddress.address;
+  return (
+    <TriageOptions
+      key={message.id}
+      messageId={message.id}
+      category={category}
+      kept={result !== null && category !== "regular" && !needsTriage(result)}
+      hasSender={Boolean(sender)}
+      onUnsubscribeList={
+        category !== "regular" && sender
+          ? isOnUnsubscribeList(database, userId, sender)
+          : false
+      }
+      doneFolderConfigured={
+        getSetting(database, userId, "doneFolderId") !== null
+      }
+    />
   );
 }

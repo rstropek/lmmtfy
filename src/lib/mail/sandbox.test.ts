@@ -14,8 +14,26 @@ describe("buildEmailDocument", () => {
     expect(doc).toContain('<base target="_blank">');
   });
 
+  it("sanitizes HTML bodies and adds the leak-prevention metas", () => {
+    const doc = buildEmailDocument({
+      contentType: "html",
+      content:
+        '<base href="https://evil.example/"><meta name="referrer" content="unsafe-url"><link rel="dns-prefetch" href="//t.evil.example"><a href="https://x.example" target="_self" referrerpolicy="unsafe-url">x</a>',
+    });
+    expect(doc).not.toContain("evil.example");
+    expect(doc).not.toContain("unsafe-url");
+    expect(doc).toContain(
+      '<a href="https://x.example" target="_blank" rel="noopener noreferrer">x</a>',
+    );
+    expect(doc).toContain('<meta name="referrer" content="no-referrer">');
+    expect(doc).toContain(
+      '<meta http-equiv="x-dns-prefetch-control" content="off">',
+    );
+  });
+
   it("blocks scripts and remote content", () => {
     expect(EMAIL_CSP).toContain("default-src 'none'");
+    expect(EMAIL_CSP).toContain("base-uri 'none'");
     expect(EMAIL_CSP).not.toMatch(/script-src/);
     expect(EMAIL_CSP).not.toMatch(/https?:/);
   });

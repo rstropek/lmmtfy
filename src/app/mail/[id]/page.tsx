@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { Suspense } from "react";
 import { AppHeader } from "@/components/app-header";
 import { MessageView } from "@/components/message-view";
-import { TriagedMessage } from "@/components/triaged-message";
+import { TriageBar, TriagedMessage } from "@/components/triaged-message";
 import { SignInRequiredError } from "@/lib/auth/msal";
 import { getCurrentUser } from "@/lib/auth/session";
 import { GraphError } from "@/lib/graph/client";
@@ -53,6 +53,7 @@ async function MessageScreen({
     after(() => preloadMessages(user.id, upcomingIds));
     return (
       <MessageView
+        actions={<TriageBar userId={user.id} message={message} />}
         nav={{
           olderHref: olderId ? messageHref(olderId) : null,
           newerHref: newerId ? messageHref(newerId) : null,
