@@ -1,7 +1,7 @@
 # Email Butler
 
 A mobile-first PWA for working through a Microsoft 365 inbox one message at a time,
-with AI help. See [PRODUCT.md](PRODUCT.md) for the product vision and
+with AI help. See [docs/specs](docs/specs) for the specs and
 [AGENTS.md](AGENTS.md) for architecture notes.
 
 ## Setup
