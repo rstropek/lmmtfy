@@ -45,3 +45,14 @@ test("serves an installable web app manifest", async ({ request }) => {
     "512x512",
   );
 });
+
+test("agent endpoints require a session", async ({ request }) => {
+  const start = await request.post("/api/agent/runs", {
+    data: { messageId: "x", instruction: null, timeZone: "UTC" },
+  });
+  expect(start.status()).toBe(401);
+  const steer = await request.post("/api/agent/runs/x", {
+    data: { type: "cancel" },
+  });
+  expect(steer.status()).toBe(401);
+});

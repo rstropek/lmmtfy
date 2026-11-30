@@ -1,4 +1,5 @@
 import "server-only";
+import { deleteRuns } from "@/lib/agent/store";
 import {
   deleteCategorization,
   readCategorization,
@@ -65,6 +66,7 @@ export async function triage(
     await moveMessage(userId, messageId, doneFolderId);
   }
   deleteCategorization(database, userId, messageId);
+  deleteRuns(database, userId, messageId);
   forgetMailbox(userId, messageId);
 
   // Keyset navigation still works now that the message is gone from the inbox.

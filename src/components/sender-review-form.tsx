@@ -1,6 +1,14 @@
 "use client";
 
-import { type ReactNode, useActionState, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  type ReactNode,
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import {
   type BulkState,
   bulkTrashAction,
@@ -12,14 +20,17 @@ const BUTTON =
 /**
  * Wraps the streamed rows (server components with `<input name="ids"
  * data-category>`), so selection works on the DOM: rows that are still being
- * categorized can be selected by hand, and "Select all marketing" picks
- * whatever has been categorized so far.
+ * categorized can be selected by hand, and "Select spam & marketing" picks
+ * whatever has been categorized so far. Categorizing is opt-in
+ * (`categorizeHref`, null when nothing is left to categorize).
  */
 export function SenderReviewForm({
   returnTo,
+  categorizeHref,
   children,
 }: {
   returnTo: string;
+  categorizeHref: string | null;
   children: ReactNode;
 }) {
   const [state, formAction, pending] = useActionState<BulkState, FormData>(
@@ -38,6 +49,23 @@ export function SenderReviewForm({
   const select = (pick: (box: HTMLInputElement) => boolean) => {
     for (const box of boxes()) box.checked = pick(box);
     count();
+  };
+
+  // Trashed rows disappear after the action's refresh: recount.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs per result
+  useEffect(() => {
+    setSelected(
+      form.current?.querySelectorAll('input[name="ids"]:checked').length ?? 0,
+    );
+  }, [state]);
+
+  const router = useRouter();
+  const [categorizing, startCategorizing] = useTransition();
+  const categorize = () => {
+    if (!categorizeHref) return;
+    // Uncategorized rows are re-rendered (and lose their checkbox state).
+    select(() => false);
+    startCategorizing(() => router.replace(categorizeHref, { scroll: false }));
   };
 
   return (
@@ -78,10 +106,24 @@ export function SenderReviewForm({
           <button
             type="button"
             disabled={pending}
-            onClick={() => select((b) => b.dataset.category === "marketing")}
+            onClick={() => select(() => true)}
             className={`${BUTTON} border border-border bg-surface`}
           >
-            Select all marketing
+            Select all
+          </button>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() =>
+              select(
+                (b) =>
+                  b.dataset.category === "marketing" ||
+                  b.dataset.category === "spam",
+              )
+            }
+            className={`${BUTTON} border border-border bg-surface`}
+          >
+            Select spam &amp; marketing
           </button>
           <button
             type="button"
@@ -91,6 +133,16 @@ export function SenderReviewForm({
           >
             Select none
           </button>
+          {categorizeHref ? (
+            <button
+              type="button"
+              disabled={pending || categorizing}
+              onClick={categorize}
+              className={`${BUTTON} border border-border bg-surface`}
+            >
+              {categorizing ? "Categorizing…" : "✨ Categorize"}
+            </button>
+          ) : null}
         </div>
       </div>
     </form>

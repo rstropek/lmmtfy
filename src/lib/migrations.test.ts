@@ -41,13 +41,16 @@ describe("migrate", () => {
       .map((r) => (r as { name: string }).name);
     expect(tables).toEqual(
       expect.arrayContaining([
+        "agent_runs",
         "auth_requests",
         "message_categorizations",
+        "sender_notes",
         "sessions",
         "unsubscribe_list",
         "user_settings",
         "users",
       ]),
     );
+    expect(tables).not.toContain("message_analyses");
   });
 });

@@ -1,4 +1,5 @@
 import "server-only";
+import { deleteRuns } from "@/lib/agent/store";
 import { deleteCategorization } from "@/lib/categorization/store";
 import { createLimiter } from "@/lib/concurrency";
 import { db } from "@/lib/db";
@@ -33,6 +34,7 @@ export async function trashMessages(
           throw e;
         } finally {
           deleteCategorization(database, userId, id);
+          deleteRuns(database, userId, id);
           forgetMailbox(userId, id);
         }
       }),

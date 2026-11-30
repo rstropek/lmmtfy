@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { AgentPanel } from "@/components/agent-panel";
 import {
   CATEGORIZATION_BOX,
   CategorizationPending,
@@ -78,6 +79,7 @@ async function Categorized({
             : `Categorization failed: ${e instanceof Error ? e.message : String(e)}`}
         </div>
         <MessageHeader message={message} />
+        <AgentPanel userId={userId} message={message} />
         <MessageBody message={message} />
       </>
     );
@@ -95,7 +97,10 @@ async function Categorized({
           category={result.category}
         />
       ) : (
-        <MessageBody message={message} />
+        <>
+          <AgentPanel userId={userId} message={message} />
+          <MessageBody message={message} />
+        </>
       )}
     </>
   );

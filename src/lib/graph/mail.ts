@@ -205,3 +205,168 @@ export async function listSenderMessages(
   );
   return result.value;
 }
+
+export type TextMessage = Pick<
+  Message,
+  | "id"
+  | "subject"
+  | "from"
+  | "toRecipients"
+  | "ccRecipients"
+  | "receivedDateTime"
+  | "conversationId"
+> & { body: { contentType: "text"; content: string } };
+
+const TEXT_MESSAGE_FIELDS = [
+  "id",
+  "subject",
+  "from",
+  "toRecipients",
+  "ccRecipients",
+  "receivedDateTime",
+  "conversationId",
+  "body",
+];
+const TEXT_BODY = 'outlook.body-content-type="text"';
+
+/** KQL search term for `$search`; quotes are not allowed inside. */
+function searchTerm(kql: string): string {
+  return `"${kql.replaceAll('"', "")}"`;
+}
+
+/**
+ * Messages with plain-text bodies, newest first. `search` is KQL over all
+ * folders (or `folder`), e.g. `participants:a@b.com subject:invoice`; it uses
+ * the search index, so very new messages may be missing. `conversationId`
+ * lists one thread instead (no search, all folders).
+ */
+export async function searchMessages(
+  userId: string,
+  query:
+    | { search: string; folder?: "sentitems"; top: number }
+    | { conversationId: string; top: number },
+): Promise<TextMessage[]> {
+  const result: Collection<TextMessage> = await withGraph(userId, (client) => {
+    if ("conversationId" in query) {
+      return client
+        .api("/me/messages")
+        .filter(
+          `conversationId eq '${query.conversationId.replaceAll("'", "''")}'`,
+        )
+        .select(TEXT_MESSAGE_FIELDS)
+        .top(query.top)
+        .header("Prefer", TEXT_BODY)
+        .get();
+    }
+    return client
+      .api(
+        query.folder
+          ? `/me/mailFolders/${query.folder}/messages`
+          : "/me/messages",
+      )
+      .search(searchTerm(query.search))
+      .select(TEXT_MESSAGE_FIELDS)
+      .top(query.top)
+      .header("Prefer", TEXT_BODY)
+      .get();
+  });
+  // $search can't be combined with $orderby, and $filter by conversation can't
+  // either (InefficientFilter), so sort here.
+  return result.value.sort((a, b) =>
+    b.receivedDateTime.localeCompare(a.receivedDateTime),
+  );
+}
+
+export async function getTextMessage(
+  userId: string,
+  id: string,
+): Promise<TextMessage> {
+  return withGraph(userId, (client) =>
+    client
+      .api(messagePath(id))
+      .select(TEXT_MESSAGE_FIELDS)
+      .header("Prefer", TEXT_BODY)
+      .get(),
+  );
+}
+
+export type AttachmentInfo = {
+  name: string;
+  contentType: string;
+  size: number;
+};
+
+export async function listAttachments(
+  userId: string,
+  id: string,
+): Promise<AttachmentInfo[]> {
+  const result: Collection<AttachmentInfo & { isInline?: boolean }> =
+    await withGraph(userId, (client) =>
+      client
+        .api(`${messagePath(id)}/attachments`)
+        .select(["name", "contentType", "size", "isInline"])
+        .get(),
+    );
+  return result.value
+    .filter((a) => !a.isInline)
+    .map(({ name, contentType, size }) => ({ name, contentType, size }));
+}
+
+const recipients = (addresses: readonly string[]) =>
+  addresses.map((address) => ({ emailAddress: { address } }));
+
+/**
+ * Replies (to sender or all) or forwards with `comment` above the quoted
+ * original. `draft` saves it to Drafts instead of sending.
+ */
+export async function respondToMessage(
+  userId: string,
+  id: string,
+  response: {
+    kind: "reply" | "replyAll" | "forward";
+    commentHtml: string;
+    to?: readonly string[];
+    cc?: readonly string[];
+    draft: boolean;
+  },
+): Promise<void> {
+  const verb = {
+    reply: response.draft ? "createReply" : "reply",
+    replyAll: response.draft ? "createReplyAll" : "replyAll",
+    forward: response.draft ? "createForward" : "forward",
+  }[response.kind];
+  const body: Record<string, unknown> = { comment: response.commentHtml };
+  if (response.kind === "forward") {
+    body.message = {
+      toRecipients: recipients(response.to ?? []),
+      ccRecipients: recipients(response.cc ?? []),
+    };
+  }
+  await withGraph(userId, (client) =>
+    client.api(`${messagePath(id)}/${verb}`).post(body),
+  );
+}
+
+/** A new email; `draft` saves it to Drafts instead of sending. */
+export async function sendNewMessage(
+  userId: string,
+  message: {
+    to: readonly string[];
+    cc: readonly string[];
+    subject: string;
+    html: string;
+    draft: boolean;
+  },
+): Promise<void> {
+  const graphMessage = {
+    subject: message.subject,
+    body: { contentType: "html", content: message.html },
+    toRecipients: recipients(message.to),
+    ccRecipients: recipients(message.cc),
+  };
+  await withGraph(userId, (client) =>
+    message.draft
+      ? client.api("/me/messages").post(graphMessage)
+      : client.api("/me/sendMail").post({ message: graphMessage }),
+  );
+}
