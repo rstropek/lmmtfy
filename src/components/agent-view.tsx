@@ -5,6 +5,7 @@ import {
   useActionState,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -247,19 +248,18 @@ function StartForm({
   const [instruction, setInstruction] = useState(defaultInstruction);
   return (
     <form
-      className="flex gap-2"
+      className="flex items-end gap-2"
       onSubmit={(e) => {
         e.preventDefault();
         onStart(instruction);
       }}
     >
-      <input
+      <AutoGrowTextarea
         aria-label="Instruction for the agent"
         value={instruction}
-        onChange={(e) => setInstruction(e.target.value)}
+        onChange={setInstruction}
         placeholder="Optional: decline politely · forward to Karin…"
         className={INPUT}
-        maxLength={2000}
       />
       <button
         type="submit"
@@ -268,6 +268,50 @@ function StartForm({
         {again ? "↻ Again" : "✨ Process"}
       </button>
     </form>
+  );
+}
+
+/**
+ * Single-line text field that grows with its content up to `max-h-48`, then
+ * scrolls. Enter submits the surrounding form, Shift+Enter adds a line break.
+ */
+function AutoGrowTextarea({
+  value,
+  onChange,
+  className,
+  ...rest
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  className: string;
+  placeholder: string;
+  "aria-label": string;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure whenever the text changes
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    // scrollHeight excludes the border; add it back (box-sizing: border-box).
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+  }, [value]);
+  return (
+    <textarea
+      {...rest}
+      ref={ref}
+      rows={1}
+      value={value}
+      maxLength={2000}
+      onChange={(e) => onChange(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          e.currentTarget.form?.requestSubmit();
+        }
+      }}
+      className={`${className} max-h-48 resize-none overflow-y-auto`}
+    />
   );
 }
 
@@ -290,19 +334,18 @@ function LiveControls({
   };
   return (
     <form
-      className="flex flex-wrap gap-2"
+      className="flex flex-wrap items-end gap-2"
       onSubmit={(e) => {
         e.preventDefault();
         submit(false);
       }}
     >
-      <input
+      <AutoGrowTextarea
         aria-label="Message to the agent"
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={setText}
         placeholder={placeholder}
         className={`${INPUT} min-w-0 flex-1 basis-48`}
-        maxLength={2000}
       />
       <button type="submit" disabled={!text.trim()} className={SECONDARY}>
         Send

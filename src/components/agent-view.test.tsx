@@ -76,6 +76,29 @@ describe("AgentView", () => {
     expect(screen.queryByText(/Execute/)).toBeNull();
   });
 
+  it("starts on Enter with a multi-line instruction (Shift+Enter = newline)", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(null, { status: 500 }));
+    render(
+      <AgentView
+        messageId="m1"
+        senderAddress={null}
+        senderNote={null}
+        stored={null}
+      />,
+    );
+    const field = screen.getByLabelText("Instruction for the agent");
+    expect(field.tagName).toBe("TEXTAREA");
+    await userEvent.type(field, "decline{Shift>}{Enter}{/Shift}politely");
+    expect(fetchMock).not.toHaveBeenCalled();
+    await userEvent.type(field, "{Enter}");
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body.instruction).toBe("decline\npolitely");
+    fetchMock.mockRestore();
+  });
+
   it("shows a stored proposal with preselected, editable operations", async () => {
     execute.mockResolvedValue({ error: "x", results: [] });
     render(
