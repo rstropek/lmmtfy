@@ -26,7 +26,7 @@ test("sign-in redirects to Entra with PKCE", async ({ request }) => {
   expect(location.hostname).toBe("login.microsoftonline.com");
   expect(location.searchParams.get("code_challenge_method")).toBe("S256");
   expect(location.searchParams.get("redirect_uri")).toBe(
-    "http://localhost:3100/api/auth/callback",
+    new URL("/api/auth/callback", response.url()).toString(),
   );
   expect(response.headers()["set-cookie"]).toContain("eb_signin_state=");
 });

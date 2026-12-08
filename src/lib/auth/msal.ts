@@ -66,6 +66,8 @@ export async function beginSignIn(
     )
     .run(state, verifier, returnTo, now);
 
+  // MSAL defaults to query mode. The callback expects a GET so the browser
+  // includes the SameSite=Lax state cookie when returning from Entra.
   const url = await createClient().getAuthCodeUrl({
     scopes: GRAPH_SCOPES,
     redirectUri: redirectUri(),

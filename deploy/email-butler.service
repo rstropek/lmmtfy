@@ -1,0 +1,17 @@
+[Unit]
+Description=Email Butler
+
+[Service]
+WorkingDirectory=%S/email-butler/current
+ExecStart=%S/email-butler/current/.release-bin/node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 24672
+Environment=NODE_ENV=production
+Environment=SQLITE_DIR=%S/email-butler/data
+EnvironmentFile=%E/email-butler/environment
+StateDirectory=email-butler
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

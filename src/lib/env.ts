@@ -20,7 +20,7 @@ const envSchema = z.object({
   AGENT_MAX_STEPS: z.coerce.number().int().min(3).default(25),
   AGENT_MAX_SECONDS: z.coerce.number().int().min(30).default(300),
   AGENT_MAX_TOKENS: z.coerce.number().int().min(10_000).default(1_000_000),
-  APP_BASE_URL: z.url().default("http://localhost:3000"),
+  APP_BASE_URL: z.url().default("http://localhost:24671"),
   SQLITE_DIR: z.string().min(1).default("./data"),
 });
 

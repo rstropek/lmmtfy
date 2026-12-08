@@ -13,8 +13,9 @@ import {
 /**
  * Short-lived per-process cache of what a message page needs from Graph, so
  * the next few messages can be loaded in the background (`preloadMessages`)
- * and switching to them skips the Graph round trips. Moves invalidate the
- * navigation of the whole mailbox (`forgetMailbox`).
+ * and switching to them skips the Graph round trips. With Partial Prefetching,
+ * the default link prefetch warms the App Shell and leaves this data unfetched.
+ * Moves invalidate the navigation of the whole mailbox (`forgetMailbox`).
  */
 type Stats = Awaited<ReturnType<typeof getInboxStats>>;
 

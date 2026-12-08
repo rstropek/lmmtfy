@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 3100;
+const PORT = 24673;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -14,7 +14,7 @@ export default defineConfig({
   },
   projects: [{ name: "android", use: { ...devices["Pixel 7"] } }],
   webServer: {
-    command: `npx next dev --port ${PORT}`,
+    command: `npx next dev --hostname 127.0.0.1 --port ${PORT}`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
     env: {
