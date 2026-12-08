@@ -69,6 +69,7 @@ describe("invite assessment", () => {
       output_parsed: {
         verdict: "clearConflict",
         notes: "The workshop leaves 20 minutes to get from Graz to Vienna.",
+        holdRef: null,
       },
     });
 
@@ -118,7 +119,11 @@ describe("invite assessment", () => {
       },
     ]);
     parse.mockResolvedValue({
-      output_parsed: { verdict: "noConflict", notes: "The schedule is clear." },
+      output_parsed: {
+        verdict: "noConflict",
+        notes: "The schedule is clear.",
+        holdRef: null,
+      },
     });
 
     await expect(
@@ -129,5 +134,130 @@ describe("invite assessment", () => {
     });
     const context = JSON.parse(parse.mock.calls[0][0].input.split("\n")[1]);
     expect(context.appointments).toHaveLength(1);
+  });
+
+  const hold: GraphEvent = {
+    ...invite,
+    id: "hold",
+    subject: "Contoso KI Workshop",
+    start: utc("17:30"),
+    end: utc("19:30"),
+    showAs: "busy",
+    isOrganizer: true,
+    createdDateTime: "2026-10-12T08:00:00Z",
+    webLink: "https://example.test/event",
+    responseStatus: { response: "organizer" },
+  };
+  const workshopInvite: MeetingEvent = {
+    ...invite,
+    subject: "Workshop - Agentic Coding",
+    organizer: {
+      emailAddress: { name: "Organizer", address: "host@contoso.com" },
+    },
+  };
+
+  it("excludes a matched personal hold and identifies the calendar entry the user could remove", async () => {
+    calendar.mockResolvedValue([workshopInvite, hold]);
+    parse.mockResolvedValue({
+      output_parsed: {
+        verdict: "noConflict",
+        notes: "The calendar is clear.",
+        holdRef: 2,
+      },
+    });
+
+    await expect(
+      assessInvite("hold-user", message, workshopInvite),
+    ).resolves.toEqual({
+      verdict: "noConflict",
+      notes: "The calendar is clear.",
+      replacementHold: { subject: hold.subject, webLink: hold.webLink },
+    });
+    const context = JSON.parse(parse.mock.calls[0][0].input.split("\n")[1]);
+    expect(context.invitation.organizerDomain).toBe("contoso.com");
+    expect(context.appointments).toEqual([
+      expect.objectContaining({ ref: 2, possibleHold: true }),
+    ]);
+  });
+
+  it("keeps a separate tentative overlap after matching the hold", async () => {
+    calendar.mockResolvedValue([
+      workshopInvite,
+      hold,
+      {
+        ...prior,
+        subject: "Weekly",
+        start: utc("17:30"),
+        end: utc("18:00"),
+        showAs: "tentative",
+        responseStatus: { response: "tentativelyAccepted" },
+      },
+    ]);
+    parse.mockResolvedValue({
+      output_parsed: {
+        verdict: "noConflict",
+        notes: "The calendar is clear.",
+        holdRef: 2,
+      },
+    });
+
+    await expect(
+      assessInvite("hold-with-weekly-user", message, workshopInvite),
+    ).resolves.toMatchObject({
+      verdict: "unsure",
+      notes: expect.stringContaining("Weekly"),
+      replacementHold: { subject: hold.subject },
+    });
+  });
+
+  it("leaves a personal appointment in the conflict assessment when the model finds no match", async () => {
+    calendar.mockResolvedValue([
+      workshopInvite,
+      { ...hold, subject: "Personal appointment" },
+    ]);
+    parse.mockResolvedValue({
+      output_parsed: {
+        verdict: "noConflict",
+        notes: "The calendar is clear.",
+        holdRef: null,
+      },
+    });
+
+    const result = await assessInvite(
+      "unmatched-hold-user",
+      message,
+      workshopInvite,
+    );
+    expect(result.verdict).toBe("clearConflict");
+    expect(result.notes).toContain("Personal appointment");
+    expect(result.replacementHold).toBeUndefined();
+  });
+
+  it("rejects a hold reference to a confirmed meeting with attendees", async () => {
+    const customerMeeting = {
+      ...hold,
+      id: "customer-meeting",
+      subject: "Customer meeting",
+      attendees: [
+        { emailAddress: { name: "Customer", address: "guest@example.test" } },
+      ],
+    };
+    calendar.mockResolvedValue([workshopInvite, customerMeeting, hold]);
+    parse.mockResolvedValue({
+      output_parsed: {
+        verdict: "noConflict",
+        notes: "The calendar is clear.",
+        holdRef: 2,
+      },
+    });
+
+    const result = await assessInvite(
+      "invalid-hold-user",
+      message,
+      workshopInvite,
+    );
+    expect(result.verdict).toBe("clearConflict");
+    expect(result.notes).toContain("Customer meeting");
+    expect(result.replacementHold).toBeUndefined();
   });
 });

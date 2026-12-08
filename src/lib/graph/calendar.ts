@@ -4,6 +4,9 @@ import { withGraph } from "@/lib/graph/client";
 export type GraphEvent = {
   id: string;
   subject: string | null;
+  type?: "singleInstance" | "occurrence" | "exception" | "seriesMaster";
+  createdDateTime?: string;
+  webLink?: string;
   start: { dateTime: string; timeZone: string };
   end: { dateTime: string; timeZone: string };
   showAs: string;
@@ -54,6 +57,9 @@ export async function listCalendarView(
       .select([
         "id",
         "subject",
+        "type",
+        "createdDateTime",
+        "webLink",
         "start",
         "end",
         "showAs",

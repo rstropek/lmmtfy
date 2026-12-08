@@ -109,12 +109,38 @@ async function Verdict({
   message: Message;
   event: MeetingEvent;
 }) {
-  const { verdict, notes } = await assessInvite(userId, message, event);
+  const { verdict, notes, replacementHold } = await assessInvite(
+    userId,
+    message,
+    event,
+  );
   const style = verdicts[verdict];
   return (
-    <div role="status" className="space-y-1">
-      <p className={`text-sm font-semibold ${style.color}`}>{style.label}</p>
-      <p className="max-w-prose text-sm break-words">{notes}</p>
+    <div className="space-y-2">
+      <div role="status" className="space-y-1">
+        <p className={`text-sm font-semibold ${style.color}`}>{style.label}</p>
+        <p className="max-w-prose text-sm break-words">{notes}</p>
+      </div>
+      {replacementHold ? (
+        <p className="max-w-prose text-sm break-words">
+          This invite appears to replace your calendar hold{" "}
+          <strong>{replacementHold.subject}</strong>. Consider removing the hold
+          after you accept.
+          {replacementHold.webLink?.startsWith("https://") ? (
+            <>
+              {" "}
+              <a
+                href={replacementHold.webLink}
+                target="_blank"
+                rel="noreferrer"
+                className="text-accent underline"
+              >
+                View hold in Outlook
+              </a>
+            </>
+          ) : null}
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -16,6 +16,10 @@ export type InviteResponse = keyof typeof INVITE_RESPONSES;
 export type InviteAssessment = {
   verdict: "noConflict" | "clearConflict" | "unsure";
   notes: string;
+  replacementHold?: {
+    subject: string;
+    webLink?: string;
+  };
 };
 
 export function currentInviteResponse(request: MeetingRequest) {
@@ -71,11 +75,16 @@ export function inviteWindow(event: GraphEvent) {
   };
 }
 
-export function calendarContext(invite: GraphEvent, events: GraphEvent[]) {
+export function calendarContext(
+  invite: GraphEvent,
+  events: GraphEvent[],
+  inviteReceivedAt: string,
+) {
   const window = inviteWindow(invite);
   if (!window) return null;
+  const received = Date.parse(inviteReceivedAt);
   let incomplete = false;
-  const appointments = events.flatMap((event) => {
+  const appointments = events.flatMap((event, index) => {
     const response = event.responseStatus?.response;
     if (
       event.id === invite.id ||
@@ -109,14 +118,26 @@ export function calendarContext(invite: GraphEvent, events: GraphEvent[]) {
     const confirmed =
       (event.showAs === "busy" || event.showAs === "oof") &&
       !["none", "notResponded", "tentativelyAccepted"].includes(response ?? "");
+    // Only earlier, attendee-free appointments owned by the user can be replaced.
+    const possibleHold =
+      relation === "overlap" &&
+      !invite.isAllDay &&
+      !event.isAllDay &&
+      event.type === "singleInstance" &&
+      event.isOrganizer &&
+      event.attendees?.length === 0 &&
+      event.showAs !== "oof" &&
+      Date.parse(event.createdDateTime ?? "") < received;
     return [
       {
+        ref: index + 1,
         subject: event.subject?.slice(0, 250) || "Untitled appointment",
         startUtc: new Date(start).toISOString(),
         endUtc: new Date(end).toISOString(),
         relation,
         minutes: Math.floor(minutes / MINUTE_MS),
         confirmed,
+        possibleHold,
         showAs: event.showAs,
         location: event.location ?? null,
         onlineMeeting: event.isOnlineMeeting ?? null,
