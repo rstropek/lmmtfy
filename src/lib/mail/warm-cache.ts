@@ -6,6 +6,7 @@ import {
   getInboxStats,
   getMessage,
   getNavigation,
+  isMeetingRequest,
   type Message,
   type Navigation,
 } from "@/lib/graph/mail";
@@ -74,9 +75,11 @@ export async function preloadMessages(
       const message = await cachedMessage(userId, id);
       await Promise.all([
         cachedNavigation(userId, message),
-        getCategorization(userId, message).catch((e) => {
-          if (!(e instanceof AiNotConfiguredError)) throw e;
-        }),
+        isMeetingRequest(message)
+          ? null
+          : getCategorization(userId, message).catch((e) => {
+              if (!(e instanceof AiNotConfiguredError)) throw e;
+            }),
       ]);
     }),
   );

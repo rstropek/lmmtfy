@@ -1,4 +1,5 @@
 import "server-only";
+import type { GraphEvent } from "@/lib/graph/calendar";
 import { graphGet, request, withGraph } from "@/lib/graph/client";
 import {
   inboxStatsQuery,
@@ -21,6 +22,7 @@ export type EmailAddress = { name: string; address: string };
 type Recipient = { emailAddress: EmailAddress };
 
 export type Message = {
+  "@odata.type"?: string;
   id: string;
   subject: string | null;
   from?: Recipient;
@@ -51,6 +53,37 @@ export async function getMessage(userId: string, id: string): Promise<Message> {
   return graphGet<Message>(userId, messageQuery(id));
 }
 
+export function isMeetingRequest(message: Pick<Message, "@odata.type">) {
+  return message["@odata.type"] === "#microsoft.graph.eventMessageRequest";
+}
+
+export type MeetingEvent = GraphEvent & {
+  changeKey: string;
+  type: "singleInstance" | "occurrence" | "exception" | "seriesMaster";
+  originalStartTimeZone?: string;
+  responseRequested?: boolean;
+};
+
+export type MeetingRequest = Pick<Message, "@odata.type"> & {
+  receivedDateTime: string;
+  sentDateTime: string;
+  isOutOfDate?: boolean;
+  event?: MeetingEvent | null;
+};
+
+export async function getMeetingRequest(
+  userId: string,
+  messageId: string,
+): Promise<MeetingRequest> {
+  return withGraph(userId, (client) =>
+    client
+      .api(messagePath(messageId))
+      .expand("microsoft.graph.eventMessage/event")
+      .header("Prefer", 'outlook.timezone="UTC"')
+      .get(),
+  );
+}
+
 export type MessageSummary = Pick<
   Message,
   "id" | "subject" | "from" | "receivedDateTime"
@@ -63,10 +96,33 @@ export async function getMessageSummary(
   return graphGet<MessageSummary>(userId, messageSummaryQuery(id));
 }
 
-export async function markAsRead(userId: string, id: string): Promise<void> {
-  await withGraph(userId, (client) =>
-    client.api(messagePath(id)).patch({ isRead: true }),
+const IMMUTABLE_ID = 'IdType="ImmutableId"';
+
+/** Use this ID when Outlook may move the message between operations. */
+export async function getImmutableMessageId(
+  userId: string,
+  id: string,
+): Promise<string> {
+  const message: { id: string } = await withGraph(userId, (client) =>
+    client
+      .api(messagePath(id))
+      .select("id")
+      .header("Prefer", IMMUTABLE_ID)
+      .get(),
   );
+  return message.id;
+}
+
+export async function markAsRead(
+  userId: string,
+  id: string,
+  immutable = false,
+): Promise<{ parentFolderId?: string }> {
+  return withGraph(userId, (client) => {
+    const item = client.api(messagePath(id));
+    if (immutable) item.header("Prefer", IMMUTABLE_ID);
+    return item.patch({ isRead: true });
+  });
 }
 
 /**
@@ -77,10 +133,13 @@ export async function moveMessage(
   userId: string,
   id: string,
   destinationId: string,
+  immutable = false,
 ): Promise<string> {
-  const moved: { id: string } = await withGraph(userId, (client) =>
-    client.api(`${messagePath(id)}/move`).post({ destinationId }),
-  );
+  const moved: { id: string } = await withGraph(userId, (client) => {
+    const item = client.api(`${messagePath(id)}/move`);
+    if (immutable) item.header("Prefer", IMMUTABLE_ID);
+    return item.post({ destinationId });
+  });
   return moved.id;
 }
 

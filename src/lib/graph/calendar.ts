@@ -10,8 +10,19 @@ export type GraphEvent = {
   isCancelled: boolean;
   isAllDay: boolean;
   isOrganizer: boolean;
-  location?: { displayName?: string };
-  responseStatus?: { response: string };
+  isOnlineMeeting?: boolean;
+  location?: {
+    displayName?: string;
+    address?: {
+      street?: string;
+      city?: string;
+      state?: string;
+      countryOrRegion?: string;
+      postalCode?: string;
+    };
+    coordinates?: { latitude?: number; longitude?: number };
+  };
+  responseStatus?: { response: string; time?: string };
   organizer?: { emailAddress: { name: string; address: string } };
   attendees: { emailAddress: { name: string; address: string } }[];
 };
@@ -29,6 +40,7 @@ export async function listCalendarView(
   start: Date,
   end: Date,
   timeZone: string,
+  requireComplete = false,
 ): Promise<GraphEvent[]> {
   return withGraph(userId, async (client) => {
     const prefer = `outlook.timezone="${timeZone}"`;
@@ -48,6 +60,7 @@ export async function listCalendarView(
         "isCancelled",
         "isAllDay",
         "isOrganizer",
+        "isOnlineMeeting",
         "location",
         "responseStatus",
         "organizer",
@@ -64,6 +77,9 @@ export async function listCalendarView(
         .header("Prefer", prefer)
         .get();
       events.push(...page.value);
+    }
+    if (requireComplete && page["@odata.nextLink"]) {
+      throw new Error("Calendar window exceeded the pagination limit");
     }
     return events;
   });

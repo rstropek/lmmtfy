@@ -13,6 +13,7 @@ import {
   moveMessage,
 } from "@/lib/graph/mail";
 import { messageHref } from "@/lib/mail/href";
+import type { MessageKey } from "@/lib/mail/queries";
 import { forgetMailbox } from "@/lib/mail/warm-cache";
 import { getSetting } from "@/lib/settings";
 import { addToUnsubscribeList } from "@/lib/unsubscribe/store";
@@ -57,20 +58,41 @@ export async function triage(
     return messageHref(messageId);
   }
 
+  return completeTriage(userId, summary, action);
+}
+
+/** Moves a processed message and returns the next inbox message. */
+export async function completeTriage(
+  userId: string,
+  summary: MessageKey,
+  action: "trash" | "done",
+  immutableId?: string,
+): Promise<string> {
+  const database = db();
+  const messageId = immutableId ?? summary.id;
+  const immutable = immutableId !== undefined;
   if (action === "trash") {
-    await moveMessage(userId, messageId, "deleteditems");
+    await moveMessage(userId, messageId, "deleteditems", immutable);
   } else {
     const doneFolderId = getSetting(database, userId, "doneFolderId");
     if (!doneFolderId) throw new DoneFolderMissingError();
-    await markAsRead(userId, messageId);
-    await moveMessage(userId, messageId, doneFolderId);
+    const updated = await markAsRead(userId, messageId, immutable);
+    if (updated?.parentFolderId !== doneFolderId) {
+      await moveMessage(userId, messageId, doneFolderId, immutable);
+    }
   }
-  deleteCategorization(database, userId, messageId);
-  deleteRuns(database, userId, messageId);
-  forgetMailbox(userId, messageId);
+  forgetMailbox(userId, summary.id);
+  deleteCategorization(database, userId, summary.id);
+  deleteRuns(database, userId, summary.id);
 
   // Keyset navigation still works now that the message is gone from the inbox.
-  const { olderId, newerId } = await getNavigation(userId, summary);
-  const next = olderId ?? newerId;
+  const nav = await getNavigation(userId, summary).catch((error) => {
+    console.error(
+      "Could not load inbox navigation after filing a message",
+      error,
+    );
+    return null;
+  });
+  const next = nav?.olderId ?? nav?.newerId;
   return next ? messageHref(next) : "/";
 }

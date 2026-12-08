@@ -8,6 +8,7 @@ import {
   needsTriage,
 } from "@/components/categorization-view";
 import { HiddenBody } from "@/components/hidden-body";
+import { InvitePanel } from "@/components/invite-panel";
 import { MessageBody, MessageHeader } from "@/components/message-view";
 import { RevealableBody } from "@/components/revealable-body";
 import {
@@ -19,7 +20,7 @@ import { getCategorization } from "@/lib/categorization/categorize";
 import type { Category } from "@/lib/categorization/prompt";
 import type { Categorization } from "@/lib/categorization/store";
 import { db } from "@/lib/db";
-import type { Message } from "@/lib/graph/mail";
+import { isMeetingRequest, type Message } from "@/lib/graph/mail";
 import { buildEmailDocument } from "@/lib/mail/sandbox";
 import { getSetting } from "@/lib/settings";
 import { isOnUnsubscribeList } from "@/lib/unsubscribe/store";
@@ -37,6 +38,23 @@ export function TriagedMessage({
   userId: string;
   message: Message;
 }) {
+  if (isMeetingRequest(message)) {
+    return (
+      <>
+        <MessageHeader message={message} />
+        <Suspense
+          fallback={
+            <p role="status" className="px-4 py-3 text-sm text-muted">
+              Loading calendar invitation…
+            </p>
+          }
+        >
+          <InvitePanel userId={userId} message={message} />
+        </Suspense>
+        <MessageBody message={message} />
+      </>
+    );
+  }
   return (
     <Suspense
       fallback={
@@ -132,7 +150,9 @@ async function TriageBarContent({
   message: Message;
 }) {
   // A failed categorization is reported in the banner; still offer Done/Trash.
-  const result = await getCategorization(userId, message).catch(() => null);
+  const result = isMeetingRequest(message)
+    ? null
+    : await getCategorization(userId, message).catch(() => null);
   const category: Category = result?.category ?? "regular";
   const database = db();
   const sender = message.from?.emailAddress.address;
